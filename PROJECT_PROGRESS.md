@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | Phase 0 | Initial structure and `.gitignore` | Done | `88b2863` | Folder tree, local git init, initial docs |
 | Phase 0 | Hardware probe, `ARCHITECTURE.md`, `METRICS.md` | Done | `de9954e` | Probed all 5 interfaces on XPS 15 7590; no admin rights needed |
-| Phase 1 | Battery reading and monitoring engine (`app/core/`, `app/config/`, `app/battery/`, `app/monitoring/`) | Done | Pending commit | `WindowsBatteryReader` (GetSystemPowerStatus + IOCTL + WMI fallback), `PowerCfgImporter`, `FakeBatteryReader`, `BatteryMonitor`; 7/7 tests passed |
+| Phase 1 | Battery reading and monitoring engine | Done | Pending commit | `app/core/`, `app/config/`, `app/battery/`, `app/monitoring/`; 7/7 pytest passed (including live `WindowsBatteryReader` smoke test) |
 | Phase 2 | SQLite database | In Progress | - | |
 | Phase 3 | Event and anomaly detection | Pending | - | |
 | Phase 4 | Logging | Pending | - | |
