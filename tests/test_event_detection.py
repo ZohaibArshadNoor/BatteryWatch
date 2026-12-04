@@ -1,0 +1,140 @@
+"""Unit tests for Phase 3 part 1: pure battery event and anomaly detection."""
+
+from __future__ import annotations
+
+from app.anomaly_detection.detector import BatteryEventDetector
+from app.core.enums import CapacityEvidence, EventType
+from app.core.models import BatteryReading, compute_derived_percent
+
+
+def _r(
+    sec: int,
+    pct: int | None,
+    *,
+    ac: bool | None = False,
+    chg: bool | None = False,
+    rem: int | None = None,
+    fcc: int | None = 70000,
+) -> BatteryReading:
+    ts = f"2026-12-04T10:00:{sec:02d}.000Z" if sec < 60 else f"2026-12-04T10:{sec // 60:02d}:{sec % 60:02d}.000Z"
+    return BatteryReading(
+        ts_utc=ts,
+        tz_offset_min=0,
+        mono_ms=1000 + sec * 1000,
+        percent=pct,
+        ac_online=ac,
+        charging=chg,
+        discharging=(not chg and ac is False) if (chg is not None and ac is not None) else None,
+        remaining_mwh=rem,
+        full_charge_mwh=fcc,
+        derived_percent=compute_derived_percent(rem, fcc),
+        voltage_mv=12000,
+        rate_mw=-15000 if not chg else 30000,
+    )
+
+
+def test_spec_section_12_percentage_sequence() -> None:
+    detector = BatteryEventDetector()
+    # 100 -> 99 -> 98 -> 97 -> 95 -> 90 -> 91 -> 95 -> 95
+    seq = [100, 99, 98, 97, 95, 90, 91, 95, 95]
+    observed: list[tuple[int, int, str | None]] = []
+
+    for idx, pct in enumerate(seq):
+        res = detector.process(_r(idx, pct, rem=pct * 700))
+        if idx == 0:
+            assert res.events == []
+        elif pct == 95 and seq[idx - 1] == 95:
+            assert res.events == []  # unchanged creates no percentage event
+        else:
+            pct_events = [
+                e for e in res.events
+                if e.event_type in (
+                    EventType.NORMAL_DECREASE.value,
+                    EventType.ABNORMAL_DECREASE.value,
+                    EventType.INCREASE.value,
+                )
+            ]
+            assert len(pct_events) == 1
+            observed.append((pct_events[0].prev_percent, pct_events[0].curr_percent, pct_events[0].event_type))
+
+    assert observed == [
+        (100, 99, EventType.NORMAL_DECREASE.value),
+        (99, 98, EventType.NORMAL_DECREASE.value),
+        (98, 97, EventType.NORMAL_DECREASE.value),
+        (97, 95, EventType.ABNORMAL_DECREASE.value),
+        (95, 90, EventType.ABNORMAL_DECREASE.value),
+        (90, 91, EventType.INCREASE.value),
+        (91, 95, EventType.INCREASE.value),
+    ]
+
+
+def test_consecutive_anomalies_never_suppressed() -> None:
+    detector = BatteryEventDetector()
+    detector.process(_r(0, 95))
+    r1 = detector.process(_r(1, 92))
+    r2 = detector.process(_r(2, 88))
+    r3 = detector.process(_r(3, 85))
+    assert r1.anomaly is not None and r1.anomaly.drop_points == 3
+    assert r2.anomaly is not None and r2.anomaly.drop_points == 4
+    assert r3.anomaly is not None and r3.anomaly.drop_points == 3
+
+
+def test_anomaly_in_charging_and_ac_not_charging_states() -> None:
+    detector = BatteryEventDetector()
+    detector.process(_r(0, 80, ac=True, chg=True))
+    res_chg = detector.process(_r(1, 77, ac=True, chg=True))
+    assert res_chg.anomaly is not None and res_chg.anomaly.charging is True
+
+    res_ac_idle = detector.process(_r(2, 74, ac=True, chg=False))
+    assert res_ac_idle.anomaly is not None
+    assert res_ac_idle.anomaly.ac_online is True
+    assert res_ac_idle.anomaly.charging is False
+
+
+def test_ac_and_charging_state_change_events() -> None:
+    detector = BatteryEventDetector()
+    detector.process(_r(0, 60, ac=False, chg=False))
+    res1 = detector.process(_r(1, 60, ac=True, chg=True))
+    types1 = {e.event_type for e in res1.events}
+    assert types1 == {EventType.AC_CHANGE.value, EventType.CHARGING_CHANGE.value}
+
+    res2 = detector.process(_r(2, 60, ac=False, chg=False))
+    types2 = {e.event_type for e in res2.events}
+    assert types2 == {EventType.AC_CHANGE.value, EventType.CHARGING_CHANGE.value}
+
+
+def test_capacity_evidence_labels_and_after_gap_tag() -> None:
+    detector = BatteryEventDetector()
+    # 1. Capacity did not move (remaining stayed ~90%) while displayed % dropped 90 -> 85
+    detector.process(_r(0, 90, rem=63000, fcc=70000))
+    res_flat = detector.process(_r(10, 85, rem=62900, fcc=70000), after_gap=True, gap_duration_s=10.0)
+    assert res_flat.anomaly is not None
+    assert res_flat.anomaly.after_gap is True
+    assert res_flat.anomaly.elapsed_s == 10.0
+    assert res_flat.anomaly.capacity_evidence == CapacityEvidence.DID_NOT_MOVE.value
+
+    # 2. Capacity moved with percent (85% -> 80% in both derived and displayed)
+    res_moved = detector.process(_r(11, 80, rem=56000, fcc=70000))
+    assert res_moved.anomaly is not None
+    assert res_moved.anomaly.capacity_evidence == CapacityEvidence.MOVED_WITH_PERCENT.value
+
+    # 3. Capacity unavailable (NULL remaining_mwh)
+    res_unavail = detector.process(_r(12, 75, rem=None, fcc=70000))
+    assert res_unavail.anomaly is not None
+    assert res_unavail.anomaly.capacity_evidence == CapacityEvidence.UNAVAILABLE.value
+
+
+def test_capacity_change_heuristics_and_invalid_reading_skip() -> None:
+    detector = BatteryEventDetector(fcc_change_threshold_pct=2.0, remaining_change_threshold_pct=3.0)
+    detector.process(_r(0, 80, rem=56000, fcc=70000))
+
+    # Invalid reading (failed read) must be skipped and not emit events or overwrite prev
+    bad = _r(1, None)
+    bad.read_error = "read failed"
+    res_bad = detector.process(bad)
+    assert res_bad.skipped_invalid is True
+    assert res_bad.events == []
+
+    # FCC jumped > 2% (70000 -> 65000 = 7.14%) and remaining jumped > 3% (56000 -> 50000)
+    res_cap = detector.process(_r(2, 80, rem=50000, fcc=65000))
+    assert any(e.event_type == EventType.CAPACITY_CHANGE.value for e in res_cap.events)
