@@ -1,4 +1,4 @@
-"""Date-range export dialog running Excel and CSV exports on a background worker thread."""
+"""Export dialog allowing date-range selection, format choice, and progress tracking."""
 
 from __future__ import annotations
 
@@ -7,61 +7,11 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtWidgets
 
-from app.exports.csv_export import export_csv_bundle
-from app.exports.excel_export import export_excel_workbook
-
-
-class _ExportWorker(QtCore.QThread):
-    progress = QtCore.Signal(int, str)
-    finished_ok = QtCore.Signal(str)
-    failed = QtCore.Signal(str)
-
-    def __init__(
-        self,
-        db_path: Path,
-        exports_dir: Path,
-        mode: str,
-        start_utc: str | None,
-        end_utc: str | None,
-    ) -> None:
-        super().__init__()
-        self._db_path = db_path
-        self._exports_dir = exports_dir
-        self._mode = mode
-        self._start_utc = start_utc
-        self._end_utc = end_utc
-
-    def run(self) -> None:
-        try:
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            outputs: list[str] = []
-            if self._mode in ("excel", "both"):
-                xlsx_path = self._exports_dir / f"BatteryWatch_Report_{stamp}.xlsx"
-                export_excel_workbook(
-                    self._db_path,
-                    xlsx_path,
-                    start_utc=self._start_utc,
-                    end_utc=self._end_utc,
-                    on_progress=self.progress.emit,
-                )
-                outputs.append(str(xlsx_path))
-            if self._mode in ("csv", "both"):
-                csv_dir = self._exports_dir / f"BatteryWatch_CSV_{stamp}"
-                export_csv_bundle(
-                    self._db_path,
-                    csv_dir,
-                    start_utc=self._start_utc,
-                    end_utc=self._end_utc,
-                    on_progress=self.progress.emit,
-                )
-                outputs.append(str(csv_dir))
-            self.finished_ok.emit("\n".join(outputs))
-        except Exception as exc:
-            self.failed.emit(str(exc))
+from app.exports.worker import ExportWorker
 
 
 class ExportDialog(QtWidgets.QDialog):
-    """Modal dialog to choose date range and export format (Excel / CSV) without blocking UI."""
+    """Modal dialog for exporting BatteryWatch data to Excel and/or CSV."""
 
     def __init__(
         self,
@@ -70,19 +20,19 @@ class ExportDialog(QtWidgets.QDialog):
         parent: QtWidgets.QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._db_path = db_path
-        self._exports_dir = exports_dir
-        self._worker: _ExportWorker | None = None
+        self._db_path = Path(db_path)
+        self._exports_dir = Path(exports_dir)
+        self._worker: ExportWorker | None = None
 
         self.setWindowTitle("Export BatteryWatch Data")
-        self.resize(460, 260)
+        self.resize(440, 260)
 
         layout = QtWidgets.QVBoxLayout(self)
 
-        self.all_dates_cb = QtWidgets.QCheckBox("Export all recorded dates")
-        self.all_dates_cb.setChecked(True)
-        self.all_dates_cb.toggled.connect(self._toggle_dates)
-        layout.addWidget(self.all_dates_cb)
+        self.all_range_cb = QtWidgets.QCheckBox("Export all recorded history")
+        self.all_range_cb.setChecked(True)
+        self.all_range_cb.toggled.connect(self._toggle_dates)
+        layout.addWidget(self.all_range_cb)
 
         form = QtWidgets.QFormLayout()
         today = QtCore.QDate.currentDate()
@@ -90,75 +40,83 @@ class ExportDialog(QtWidgets.QDialog):
         self.start_date.setCalendarPopup(True)
         self.end_date = QtWidgets.QDateEdit(today)
         self.end_date.setCalendarPopup(True)
-        self.format_combo = QtWidgets.QComboBox()
-        self.format_combo.addItem("Excel (.xlsx)", "excel")
-        self.format_combo.addItem("CSV Bundle (.csv)", "csv")
-        self.format_combo.addItem("Both Excel + CSV", "both")
-
-        form.addRow("Start date (local):", self.start_date)
-        form.addRow("End date (local):", self.end_date)
-        form.addRow("Format:", self.format_combo)
+        form.addRow("From date (local):", self.start_date)
+        form.addRow("To date (local):", self.end_date)
         layout.addLayout(form)
+        self._toggle_dates(True)
+
+        self.excel_cb = QtWidgets.QCheckBox("Excel Workbook (.xlsx, 6 worksheets + charts)")
+        self.excel_cb.setChecked(True)
+        self.csv_cb = QtWidgets.QCheckBox("CSV Bundle (UTF-8, one file per table)")
+        self.csv_cb.setChecked(True)
+        layout.addWidget(self.excel_cb)
+        layout.addWidget(self.csv_cb)
 
         self.progress_bar = QtWidgets.QProgressBar()
         self.progress_bar.setRange(0, 100)
-        self.status_label = QtWidgets.QLabel("Ready")
+        self.progress_bar.setValue(0)
         layout.addWidget(self.progress_bar)
-        layout.addWidget(self.status_label)
+
+        self.status_lbl = QtWidgets.QLabel(f"Destination: {self._exports_dir}")
+        self.status_lbl.setWordWrap(True)
+        layout.addWidget(self.status_lbl)
 
         btns = QtWidgets.QHBoxLayout()
         btns.addStretch(1)
-        self.export_btn = QtWidgets.QPushButton("Start Export")
-        self.export_btn.clicked.connect(self._start_export)
+        self.start_btn = QtWidgets.QPushButton("Start Export")
+        self.start_btn.clicked.connect(self._start_export)
         self.close_btn = QtWidgets.QPushButton("Close")
         self.close_btn.clicked.connect(self.reject)
-        btns.addWidget(self.export_btn)
+        btns.addWidget(self.start_btn)
         btns.addWidget(self.close_btn)
         layout.addLayout(btns)
 
-        self._toggle_dates(True)
+    def _toggle_dates(self, export_all: bool) -> None:
+        self.start_date.setEnabled(not export_all)
+        self.end_date.setEnabled(not export_all)
 
-    def _toggle_dates(self, all_dates: bool) -> None:
-        self.start_date.setEnabled(not all_dates)
-        self.end_date.setEnabled(not all_dates)
+    def _selected_utc_bounds(self) -> tuple[str | None, str | None]:
+        if self.all_range_cb.isChecked():
+            return None, None
+        local_tz = datetime.now().astimezone().tzinfo
+        sd = self.start_date.date().toPython()
+        ed = self.end_date.date().toPython()
+        dt_start = datetime.combine(sd, time.min, tzinfo=local_tz).astimezone(timezone.utc)
+        dt_end = datetime.combine(ed, time.max, tzinfo=local_tz).astimezone(timezone.utc)
+        return dt_start.strftime("%Y-%m-%dT%H:%M:%S.000Z"), dt_end.strftime("%Y-%m-%dT%H:%M:%S.999Z")
 
     def _start_export(self) -> None:
-        start_utc: str | None = None
-        end_utc: str | None = None
-        if not self.all_dates_cb.isChecked():
-            local_tz = datetime.now().astimezone().tzinfo
-            sd = self.start_date.date().toPython()
-            ed = self.end_date.date().toPython()
-            start_dt = datetime.combine(sd, time.min, tzinfo=local_tz).astimezone(timezone.utc)
-            end_dt = datetime.combine(ed, time.max, tzinfo=local_tz).astimezone(timezone.utc)
-            start_utc = start_dt.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-            end_utc = end_dt.strftime("%Y-%m-%dT%H:%M:%S.999Z")
-
-        self.export_btn.setEnabled(False)
+        if not self.excel_cb.isChecked() and not self.csv_cb.isChecked():
+            QtWidgets.QMessageBox.warning(self, "Export", "Select at least one export format.")
+            return
+        start_utc, end_utc = self._selected_utc_bounds()
+        self.start_btn.setEnabled(False)
         self.progress_bar.setValue(0)
-        self._worker = _ExportWorker(
-            self._db_path,
-            self._exports_dir,
-            str(self.format_combo.currentData()),
-            start_utc,
-            end_utc,
+        self.status_lbl.setText("Exporting in background...")
+
+        self._worker = ExportWorker(
+            db_path=self._db_path,
+            output_dir=self._exports_dir,
+            export_excel=self.excel_cb.isChecked(),
+            export_csv=self.csv_cb.isChecked(),
+            start_utc=start_utc,
+            end_utc=end_utc,
+            parent=self,
         )
         self._worker.progress.connect(self._on_progress)
-        self._worker.finished_ok.connect(self._on_done)
-        self._worker.failed.connect(self._on_error)
+        self._worker.finished_ok.connect(self._on_finished)
+        self._worker.failed.connect(self._on_failed)
         self._worker.start()
 
     def _on_progress(self, pct: int, msg: str) -> None:
         self.progress_bar.setValue(pct)
-        self.status_label.setText(msg)
+        self.status_lbl.setText(msg)
 
-    def _on_done(self, paths_text: str) -> None:
-        self.export_btn.setEnabled(True)
+    def _on_finished(self, outputs: list[str]) -> None:
+        self.start_btn.setEnabled(True)
         self.progress_bar.setValue(100)
-        self.status_label.setText("Export completed.")
-        QtWidgets.QMessageBox.information(self, "Export Complete", f"Saved to:\n{paths_text}")
+        self.status_lbl.setText(f"Completed ({len(outputs)} file(s) saved in {self._exports_dir})")
 
-    def _on_error(self, err: str) -> None:
-        self.export_btn.setEnabled(True)
-        self.status_label.setText(f"Export failed: {err}")
-        QtWidgets.QMessageBox.critical(self, "Export Failed", err)
+    def _on_failed(self, err: str) -> None:
+        self.start_btn.setEnabled(True)
+        self.status_lbl.setText(f"Export failed: {err}")

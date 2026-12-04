@@ -162,3 +162,20 @@ def test_csv_export_utf8_iso_offset_and_empty_nulls(tmp_path: Path) -> None:
     assert rows[0]["ts_local_iso"].endswith("+05:00")
     assert rows[0]["est_runtime_sec"] == ""  # NULL exported as empty field
     assert rows[0]["current_ma_derived"] == ""
+
+
+def test_export_worker_runs_off_main_thread(tmp_path: Path, qtbot) -> None:
+    from app.exports.worker import ExportWorker
+
+    db_path = tmp_path / "bw.db"
+    backups_dir = tmp_path / "backups"
+    _seed_sample_db(db_path, backups_dir, sample_count=4)
+
+    out_dir = tmp_path / "worker_out"
+    worker = ExportWorker(db_path=db_path, output_dir=out_dir, export_excel=True, export_csv=True)
+    with qtbot.waitSignal(worker.finished_ok, timeout=5000) as sig:
+        worker.start()
+    worker.wait(2000)
+    outputs = sig.args[0]
+    assert len(outputs) == 7  # 1 xlsx + 6 csv files
+    assert all(Path(p).exists() for p in outputs)
