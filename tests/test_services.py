@@ -75,25 +75,30 @@ def test_startup_registration_create_repair_remove_and_owner_disabled(tmp_path: 
 
 
 def test_single_instance_blocks_second_instance_and_signals_first(qtbot) -> None:
-    import threading
+    import subprocess
+    import sys
 
     name = f"BatteryWatch_Test_{uuid.uuid4().hex[:8]}"
     first = SingleInstanceGuard(server_name=name)
-    second = SingleInstanceGuard(server_name=name)
-    results: list[bool] = []
     try:
         assert first.try_acquire() is True
+        # Second instance in same process is also blocked immediately by mutex
+        second_same = SingleInstanceGuard(server_name=name)
+        assert second_same.try_acquire(notify_existing_show=False) is False
 
-        def _spawn_second() -> None:
-            results.append(second.try_acquire(notify_existing_show=True))
-
-        with qtbot.waitSignal(first.activate_requested, timeout=2000):
-            t = threading.Thread(target=_spawn_second)
-            t.start()
-        t.join(timeout=2.0)
-        assert results == [False]
+        # Second process in a real subprocess fails to acquire and wakes first via SHOW
+        code = (
+            "import sys; "
+            "from PySide6 import QtWidgets; "
+            "from app.services.single_instance import SingleInstanceGuard; "
+            "app = QtWidgets.QApplication([]); "
+            f"g = SingleInstanceGuard(server_name={name!r}); "
+            "sys.exit(0 if not g.try_acquire(notify_existing_show=True) else 1)"
+        )
+        with qtbot.waitSignal(first.activate_requested, timeout=5000):
+            proc = subprocess.Popen([sys.executable, "-c", code])
+        assert proc.wait(timeout=5) == 0
     finally:
-        second.release()
         first.release()
 
 
