@@ -1,0 +1,50 @@
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local SQLite databases and WAL/SHM/journal files (personal usage history)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+data/*.sqlite
+data/*.sqlite3
+data/backups/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Logs and exports
+logs/*
+!logs/.gitkeep
+exports/*
+!exports/.gitkeep
+
+# Temporary powercfg outputs
+battery-report.html
+*.xml
+!scripts/*.xml
+
+# PyInstaller / build artifacts
+build/
+dist/
+*.egg-info/
+
+# IDE / OS noise
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
