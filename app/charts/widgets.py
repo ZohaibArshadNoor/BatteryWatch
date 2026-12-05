@@ -129,7 +129,7 @@ class LiveBatteryChart(QtWidgets.QWidget):
             size=8, brush=pg.mkBrush("#38bdf8"), pen=pg.mkPen("#0c4a6e", width=1), symbol="t1", name="Increase"
         )
         self._anomaly_scatter = pg.ScatterPlotItem(
-            size=12, brush=pg.mkBrush("#ef4444"), pen=pg.mkPen("#ffffff", width=1.2), symbol="x", name="Anomaly (-2%+)"
+            size=12, brush=pg.mkBrush("#ef4444"), pen=pg.mkPen("#ffffff", width=1.2), symbol="x", name="Anomaly"
         )
         self.plot.addItem(self._normal_scatter)
         self.plot.addItem(self._increase_scatter)
@@ -226,7 +226,7 @@ class LiveBatteryChart(QtWidgets.QWidget):
                 continue
             y = float(ev["curr_percent"])
             et = ev.get("event_type")
-            if et == EventType.ABNORMAL_DECREASE.value:
+            if et in (EventType.ABNORMAL_DECREASE.value, EventType.ABNORMAL_INCREASE.value):
                 anom_x.append(t)
                 anom_y.append(y)
             elif et == EventType.NORMAL_DECREASE.value:

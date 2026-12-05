@@ -10,7 +10,7 @@ Windows 10 desktop battery behaviour monitor built for investigating percentage 
   - WMI `root\WMI` (`BatteryStatus`, `BatteryFullChargedCapacity`) fallback.
   - Session-start one-off `powercfg /batteryreport /xml` import for recent daily full-charge capacity history.
 - **Strict, unsuppressed anomaly detection**:
-  - Any decrease of `>= 2` percentage points in any power state—and **any** percentage decrease (even `1` point) while actively charging—is recorded as an anomaly with full context (`elapsed_s`, `after_gap`, charging/AC state, capacity values, and neutral `capacity_evidence` label).
+  - Any drop of `>= 2` percentage points, any increase of `>= 2` percentage points (`> 1%`), or **any** percentage decrease (even `1` point) while actively charging is recorded as an anomaly with full context (`elapsed_s`, `after_gap`, charging/AC state, capacity values, and neutral `capacity_evidence` label) and explained by ID in the **Anomaly Explanations** tab.
   - Unchanged samples are still recorded every second; missing values are stored as `NULL` and displayed as `"Not available"`.
 - **SQLite WAL storage with integrity recovery**:
   - Dedicated single-writer thread, schema migrations, `PRAGMA integrity_check` on startup, timestamped corruption quarantine and automatic backup restore, crash-gap detection, and scheduled/manual backups.

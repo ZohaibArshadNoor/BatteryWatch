@@ -285,7 +285,11 @@ def export_excel_workbook(
         anom_font = Font(color="B91C1C", bold=True)
         ws_ev.conditional_formatting.add(
             f"A2:J{len(events) + 1}",
-            FormulaRule(formula=['$F2="abnormal_decrease"'], fill=anom_fill, font=anom_font),
+            FormulaRule(
+                formula=['OR($F2="abnormal_decrease",$F2="abnormal_increase")'],
+                fill=anom_fill,
+                font=anom_font,
+            ),
         )
 
     if on_progress:
@@ -346,7 +350,7 @@ def export_excel_workbook(
         hi_fill = PatternFill(start_color="FECACA", end_color="FECACA", fill_type="solid")
         ws_an.conditional_formatting.add(
             f"E2:E{len(anomalies) + 1}",
-            CellIsRule(operator="greaterThanOrEqual", formula=["1"], fill=hi_fill),
+            CellIsRule(operator="notEqual", formula=["0"], fill=hi_fill),
         )
 
     if on_progress:

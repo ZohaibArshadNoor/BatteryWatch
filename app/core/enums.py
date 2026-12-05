@@ -20,6 +20,7 @@ class EventType(str, Enum):
     NORMAL_DECREASE = "normal_decrease"
     ABNORMAL_DECREASE = "abnormal_decrease"
     INCREASE = "increase"
+    ABNORMAL_INCREASE = "abnormal_increase"
     CHARGING_CHANGE = "charging_change"
     AC_CHANGE = "ac_change"
     CAPACITY_CHANGE = "capacity_change"

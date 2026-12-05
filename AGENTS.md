@@ -21,7 +21,7 @@ Follow these rules whenever modifying or extending the **BatteryWatch** reposito
 - `FakeBatteryReader` (`app/battery/fake_reader.py`) is strictly for automated tests and must never be wired into `app/main.py` production defaults.
 - Store unreadable fields as `None` (`NULL`), display them as `"Not available"`, and export CSV nulls as `""`.
 - Always commit anomalies to SQLite **before** dispatching desktop notifications; notification failures must be caught and logged without interrupting persistence.
-- Do not relax the strict `>= 2` percentage point anomaly rule (`app/anomaly_detection/detector.py`), keep any decrease while `charging=True` flagged as an anomaly (`decrease_while_charging`), and never suppress consecutive anomalies.
+- Do not relax the strict `>= 2` percentage point drop or `>= 2` percentage point increase (`> 1%`) anomaly rules (`app/anomaly_detection/detector.py`), keep any decrease while `charging=True` flagged as an anomaly (`decrease_while_charging`), and never suppress consecutive anomalies.
 
 ## 4. Testing & Isolation Rules
 - **Run full suite before every commit**:

@@ -306,7 +306,11 @@ class BatteryWatchController(QtCore.QObject):
                 # Commit sample + events + anomaly to DB BEFORE notifying user.
                 for idx, ev in enumerate(det.events):
                     sample_arg = reading if idx == 0 else None
-                    anom_arg = det.anomaly if ev.event_type == EventType.ABNORMAL_DECREASE.value else None
+                    anom_arg = (
+                        det.anomaly
+                        if ev.event_type in (EventType.ABNORMAL_DECREASE.value, EventType.ABNORMAL_INCREASE.value)
+                        else None
+                    )
                     self.writer.write_event_and_anomaly(sid, sample_arg, ev, anom_arg)
                 if det.anomaly is not None:
                     self.anomaly_ready_for_notify.emit(det.anomaly, reading.tz_offset_min)

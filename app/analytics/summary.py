@@ -92,9 +92,19 @@ def compute_dashboard_summary(
         for e in events
         if e.get("event_type") in (EventType.NORMAL_DECREASE.value, EventType.ABNORMAL_DECREASE.value)
     )
-    increases = sum(1 for e in events if e.get("event_type") == EventType.INCREASE.value)
+    increases = sum(
+        1
+        for e in events
+        if e.get("event_type") in (EventType.INCREASE.value, EventType.ABNORMAL_INCREASE.value)
+    )
 
-    drop_vals = [int(a["drop_points"]) for a in anomalies if a.get("drop_points") is not None]
+    drop_vals = [
+        int(a["drop_points"])
+        for a in anomalies
+        if a.get("drop_points") is not None
+        and int(a["drop_points"]) > 0
+        and a.get("classification") != EventType.ABNORMAL_INCREASE.value
+    ]
     if not drop_vals and decreases > 0:
         # Normal decreases are 1 point each when no anomalies occurred.
         fastest_decrease: int | None = 1

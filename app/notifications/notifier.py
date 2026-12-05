@@ -19,10 +19,15 @@ def format_anomaly_notification(anomaly: BatteryAnomaly, tz_offset_min: int = 0)
         time_str = anomaly.ts_utc
 
     title = "BATTERY ANOMALY DETECTED"
+    if anomaly.curr_percent > anomaly.prev_percent:
+        inc = anomaly.curr_percent - anomaly.prev_percent
+        change_line = f"Increase: +{inc} percentage points"
+    else:
+        change_line = f"Drop: {anomaly.drop_points} percentage points"
     body = (
         f"Previous reading: {anomaly.prev_percent}%\n"
         f"Current reading: {anomaly.curr_percent}%\n"
-        f"Drop: {anomaly.drop_points} percentage points\n"
+        f"{change_line}\n"
         f"Time: {time_str}"
     )
     return title, body

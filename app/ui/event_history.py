@@ -40,9 +40,11 @@ class EventHistoryWidget(QtWidgets.QWidget):
 
     FILTER_OPTIONS = [
         ("All events", "all"),
-        ("Abnormal decreases (Anomalies)", "abnormal_decrease"),
+        ("All anomalies", "all_anomalies"),
+        ("Abnormal decreases", "abnormal_decrease"),
+        ("Abnormal increases (> +1%)", "abnormal_increase"),
         ("Normal decreases (-1%)", "normal_decrease"),
-        ("Increases", "increase"),
+        ("Increases (+1% & abnormal)", "increase"),
         ("Charging changes", "charging_change"),
         ("Discharging / Charging events", "power_state_events"),
         ("AC changes", "ac_change"),
@@ -124,6 +126,10 @@ class EventHistoryWidget(QtWidgets.QWidget):
         et = ev.get("event_type") or ""
         if filter_key == "all":
             return True
+        if filter_key == "all_anomalies":
+            return et in (EventType.ABNORMAL_DECREASE.value, EventType.ABNORMAL_INCREASE.value)
+        if filter_key == "increase":
+            return et in (EventType.INCREASE.value, EventType.ABNORMAL_INCREASE.value)
         if filter_key == "power_state_events":
             return et in (EventType.CHARGING_CHANGE.value, EventType.AC_CHANGE.value)
         if filter_key == "lifecycle":
@@ -159,7 +165,7 @@ class EventHistoryWidget(QtWidgets.QWidget):
         for row_idx, ev in enumerate(filtered):
             date_str, time_str = _format_local_date_time(str(ev.get("ts_utc", "")), ev.get("tz_offset_min"))
             et = str(ev.get("event_type") or "")
-            is_anom = et == EventType.ABNORMAL_DECREASE.value
+            is_anom = et in (EventType.ABNORMAL_DECREASE.value, EventType.ABNORMAL_INCREASE.value)
             is_normal = et == EventType.NORMAL_DECREASE.value
             is_inc = et == EventType.INCREASE.value
 

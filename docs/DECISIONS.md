@@ -29,3 +29,9 @@
 - **Context**: Owner requested that any percentage decrease while the laptop is in the charging state (`charging=True`) must be flagged as an anomaly, even for a 1 percentage point drop (`delta_pct == -1`). Previously, `>= 2` pt drops while charging triggered an anomaly, whereas `-1` pt drops while charging were classified as `normal_decrease`.
 - **Decision**: Keep the strict `>= 2` percentage point anomaly rule across all power states, and additionally classify any `-1` percentage point drop when `reading.charging is True` as an `abnormal_decrease` event with `classification="decrease_while_charging"` in `battery_anomalies` (and `anomaly_reason="decrease_while_charging"` in `context_json`/`detail_json`).
 - **Reversibility**: Easy (isolated to `BatteryEventDetector.process` in `app/anomaly_detection/detector.py`).
+
+## DEC-006: Flag Any Percentage Increase > 1% (>= 2 pts) as an Anomaly
+- **Date**: 2026-12-05
+- **Context**: Owner requested that an increase of more than 1 percentage point (`delta_pct >= 2`) must also be treated as an anomaly (for example `90 -> 94` or sudden multi-point jumps during charging).
+- **Decision**: Classify `delta_pct == 1` as normal `EventType.INCREASE`, and `delta_pct >= 2` as `EventType.ABNORMAL_INCREASE` with a corresponding `BatteryAnomaly` record (`classification="abnormal_increase"`, `drop_points=-delta_pct`), surfaced across charts, Event History, Anomaly Explanations, Excel exports, and desktop notifications.
+- **Reversibility**: Easy (isolated to `BatteryEventDetector.process` and downstream `ABNORMAL_INCREASE` handlers).

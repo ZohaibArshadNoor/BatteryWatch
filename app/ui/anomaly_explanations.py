@@ -31,6 +31,7 @@ class AnomalyExplanationsWidget(QtWidgets.QWidget):
         ("All anomalies", "all"),
         ("Decrease while charging", "charging_decrease"),
         ("Drop > 1% (2+ points)", "drop_gt_1"),
+        ("Increase > 1% (2+ points)", "increase_gt_1"),
     ]
 
     COLUMNS = [
@@ -126,10 +127,20 @@ class AnomalyExplanationsWidget(QtWidgets.QWidget):
             return True
         is_chg = row.get("charging") is True or row.get("charging") == 1
         pts = int(row.get("drop_points") or 0)
+        is_inc = (
+            str(row.get("classification") or "") == "abnormal_increase"
+            or (
+                row.get("curr_percent") is not None
+                and row.get("prev_percent") is not None
+                and int(row["curr_percent"]) > int(row["prev_percent"])
+            )
+        )
         if rule_key == "charging_decrease":
-            return is_chg or str(row.get("classification") or "") == "decrease_while_charging"
+            return (not is_inc) and (is_chg or str(row.get("classification") or "") == "decrease_while_charging")
         if rule_key == "drop_gt_1":
-            return pts >= 2
+            return (not is_inc) and pts >= 2
+        if rule_key == "increase_gt_1":
+            return is_inc
         return True
 
     def _apply_filters(self) -> None:
@@ -186,10 +197,17 @@ class AnomalyExplanationsWidget(QtWidgets.QWidget):
 
             prev_p = row.get("prev_percent")
             curr_p = row.get("curr_percent")
-            pts = row.get("drop_points")
-            chg_text = f"{prev_p}% -> {curr_p}% (-{pts}%)"
+            if prev_p is not None and curr_p is not None:
+                delta = int(curr_p) - int(prev_p)
+                sign_str = f"+{delta}%" if delta > 0 else f"{delta}%"
+                chg_text = f"{prev_p}% -> {curr_p}% ({sign_str})"
+                sort_mag = -abs(delta)
+            else:
+                pts = row.get("drop_points")
+                chg_text = f"{prev_p}% -> {curr_p}% (-{pts}%)"
+                sort_mag = -(int(pts) if pts is not None else 0)
             chg_item = _NumericItem(chg_text)
-            chg_item.setData(QtCore.Qt.ItemDataRole.UserRole, -(int(pts) if pts is not None else 0))
+            chg_item.setData(QtCore.Qt.ItemDataRole.UserRole, sort_mag)
 
             rule_item = QtWidgets.QTableWidgetItem(exp.trigger_rule)
             power_item = QtWidgets.QTableWidgetItem(exp.power_state_text)
@@ -234,8 +252,8 @@ class AnomalyExplanationsWidget(QtWidgets.QWidget):
             self._selected_anomaly_id = None
             self.detail_title.setText("No anomalies detected in the selected time range.")
             self.detail_body.setText(
-                "BatteryWatch flags an anomaly whenever battery percentage drops by more than 1% "
-                "or decreases at all while actively charging."
+                "BatteryWatch flags an anomaly whenever battery percentage drops by more than 1%, "
+                "increases by more than 1%, or decreases at all while actively charging."
             )
             self.detail_telemetry.setText("")
 

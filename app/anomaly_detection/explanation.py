@@ -67,8 +67,26 @@ def explain_anomaly(row: dict[str, Any]) -> AnomalyExplanation:
     elapsed_str = f"{float(elapsed_s):.1f}s" if elapsed_s is not None else NOT_AVAILABLE_TEXT
 
     # 1. Determine the exact rule that triggered this anomaly
-    pts = int(drop_points) if drop_points is not None else 0
-    if classification == "decrease_while_charging" or reason == "decrease_while_charging" or (pts == 1 and is_charging):
+    is_increase = (
+        classification == EventType.ABNORMAL_INCREASE.value
+        or reason in ("increase_gt_1_pct", "increase_gt_1_pct_while_charging")
+        or (prev_pct is not None and curr_pct is not None and int(curr_pct) > int(prev_pct))
+    )
+    pts = abs(int(curr_pct) - int(prev_pct)) if (prev_pct is not None and curr_pct is not None) else abs(int(drop_points or 0))
+    if is_increase:
+        if is_charging or reason == "increase_gt_1_pct_while_charging":
+            trigger_rule = f"Increase > 1% while charging (+{pts}%)"
+            cause_sentence = (
+                f"Battery jumped upward from {prev_pct}% to {curr_pct}% (+{pts} percentage points) "
+                f"over {elapsed_str} while actively charging (exceeds normal 1% step)."
+            )
+        else:
+            trigger_rule = f"Increase > 1% (+{pts}%)"
+            cause_sentence = (
+                f"Battery jumped upward from {prev_pct}% to {curr_pct}% (+{pts} percentage points) "
+                f"over {elapsed_str} while {power_state.lower()} (exceeds normal 1% step)."
+            )
+    elif classification == "decrease_while_charging" or reason == "decrease_while_charging" or (pts == 1 and is_charging):
         trigger_rule = "Decrease while charging (-1%)"
         cause_sentence = (
             f"Battery dropped from {prev_pct}% to {curr_pct}% (-{pts} percentage point) "
@@ -101,13 +119,14 @@ def explain_anomaly(row: dict[str, Any]) -> AnomalyExplanation:
         if (prev_rem is not None and curr_rem is not None)
         else NOT_AVAILABLE_TEXT
     )
+    direction_word = "rose" if is_increase else "dropped"
     if evidence == CapacityEvidence.DID_NOT_MOVE.value:
         capacity_detail = (
-            f"Raw remaining capacity barely changed ({rem_span}) while displayed percentage dropped."
+            f"Raw remaining capacity barely changed ({rem_span}) while displayed percentage {direction_word}."
         )
     elif evidence == CapacityEvidence.MOVED_WITH_PERCENT.value:
         capacity_detail = (
-            f"Raw remaining capacity dropped alongside the displayed percentage ({rem_span})."
+            f"Raw remaining capacity moved alongside the displayed percentage ({rem_span})."
         )
     else:
         capacity_detail = "Raw capacity comparison was unavailable for this interval."

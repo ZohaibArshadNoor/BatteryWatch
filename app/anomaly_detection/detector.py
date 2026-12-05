@@ -31,8 +31,8 @@ def _elapsed_seconds(prev: BatteryReading, curr: BatteryReading) -> float:
         return 0.0
 
 
-def classify_capacity_evidence(prev: BatteryReading, curr: BatteryReading, drop_points: int) -> str:
-    """Return a neutral descriptive label comparing derived capacity change with percentage drop."""
+def classify_capacity_evidence(prev: BatteryReading, curr: BatteryReading, delta_pct: int) -> str:
+    """Return a neutral descriptive label comparing derived capacity change with percentage change."""
     prev_derived = prev.derived_percent
     if prev_derived is None:
         prev_derived = compute_derived_percent(prev.remaining_mwh, prev.full_charge_mwh)
@@ -43,10 +43,16 @@ def classify_capacity_evidence(prev: BatteryReading, curr: BatteryReading, drop_
     if prev_derived is None or curr_derived is None:
         return CapacityEvidence.UNAVAILABLE.value
 
-    derived_drop = prev_derived - curr_derived
-    # Consider capacity as having moved with percent if derived % fell at least half the reported drop (min 1.0 pt).
-    threshold = max(0.5 * drop_points, 1.0)
-    if derived_drop >= threshold:
+    if delta_pct <= 0:
+        derived_delta = prev_derived - curr_derived
+        magnitude = abs(delta_pct)
+    else:
+        derived_delta = curr_derived - prev_derived
+        magnitude = delta_pct
+
+    # Consider capacity as having moved with percent if derived % moved at least half the reported change (min 1.0 pt).
+    threshold = max(0.5 * magnitude, 1.0)
+    if derived_delta >= threshold:
         return CapacityEvidence.MOVED_WITH_PERCENT.value
     return CapacityEvidence.DID_NOT_MOVE.value
 
@@ -124,10 +130,11 @@ class BatteryEventDetector:
         # 1. Percentage change rules:
         #    - Any drop >= 2 percentage points in any power state is an anomaly.
         #    - Any decrease (even 1 point) while actively charging is also an anomaly.
+        #    - Any increase >= 2 percentage points (> 1%) in any power state is also an anomaly.
         is_charging_decrease = delta_pct < 0 and reading.charging is True
         if delta_pct <= -2 or is_charging_decrease:
             drop_points = -delta_pct
-            evidence = classify_capacity_evidence(prev, reading, drop_points)
+            evidence = classify_capacity_evidence(prev, reading, delta_pct)
             classification = (
                 EventType.ABNORMAL_DECREASE.value
                 if drop_points >= 2
@@ -192,7 +199,52 @@ class BatteryEventDetector:
                     detail_json=json.dumps(base_context, separators=(",", ":")),
                 )
             )
-        elif delta_pct >= 1:
+        elif delta_pct >= 2:
+            evidence = classify_capacity_evidence(prev, reading, delta_pct)
+            anom_ctx = dict(base_context)
+            anom_ctx["capacity_evidence"] = evidence
+            anom_ctx["increase_points"] = delta_pct
+            anom_ctx["anomaly_reason"] = (
+                "increase_gt_1_pct_while_charging"
+                if reading.charging is True
+                else "increase_gt_1_pct"
+            )
+
+            ev = BatteryEvent(
+                ts_utc=reading.ts_utc,
+                tz_offset_min=reading.tz_offset_min,
+                event_type=EventType.ABNORMAL_INCREASE.value,
+                prev_percent=prev.percent,
+                curr_percent=reading.percent,
+                change=delta_pct,
+                charging=reading.charging,
+                ac_online=reading.ac_online,
+                elapsed_s=elapsed_s,
+                after_gap=after_gap,
+                detail_json=json.dumps(anom_ctx, separators=(",", ":")),
+            )
+            events.append(ev)
+            anomaly = BatteryAnomaly(
+                ts_utc=reading.ts_utc,
+                prev_ts_utc=prev.ts_utc,
+                prev_percent=prev.percent,
+                curr_percent=reading.percent,
+                drop_points=-delta_pct,
+                classification=EventType.ABNORMAL_INCREASE.value,
+                capacity_evidence=evidence,
+                charging=reading.charging,
+                ac_online=reading.ac_online,
+                elapsed_s=elapsed_s,
+                after_gap=after_gap,
+                prev_remaining_mwh=prev.remaining_mwh,
+                curr_remaining_mwh=reading.remaining_mwh,
+                prev_full_charge_mwh=prev.full_charge_mwh,
+                curr_full_charge_mwh=reading.full_charge_mwh,
+                voltage_mv=reading.voltage_mv,
+                rate_mw=reading.rate_mw,
+                context_json=json.dumps(anom_ctx, separators=(",", ":")),
+            )
+        elif delta_pct == 1:
             events.append(
                 BatteryEvent(
                     ts_utc=reading.ts_utc,

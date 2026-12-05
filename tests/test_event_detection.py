@@ -52,6 +52,7 @@ def test_spec_section_12_percentage_sequence() -> None:
                     EventType.NORMAL_DECREASE.value,
                     EventType.ABNORMAL_DECREASE.value,
                     EventType.INCREASE.value,
+                    EventType.ABNORMAL_INCREASE.value,
                 )
             ]
             assert len(pct_events) == 1
@@ -64,7 +65,7 @@ def test_spec_section_12_percentage_sequence() -> None:
         (97, 95, EventType.ABNORMAL_DECREASE.value),
         (95, 90, EventType.ABNORMAL_DECREASE.value),
         (90, 91, EventType.INCREASE.value),
-        (91, 95, EventType.INCREASE.value),
+        (91, 95, EventType.ABNORMAL_INCREASE.value),
     ]
 
 
@@ -153,3 +154,26 @@ def test_capacity_change_heuristics_and_invalid_reading_skip() -> None:
     # FCC jumped > 2% (70000 -> 65000 = 7.14%) and remaining jumped > 3% (56000 -> 50000)
     res_cap = detector.process(_r(2, 80, rem=50000, fcc=65000))
     assert any(e.event_type == EventType.CAPACITY_CHANGE.value for e in res_cap.events)
+
+
+def test_abnormal_increase_gt_1_pct_while_charging_and_discharging() -> None:
+    detector = BatteryEventDetector()
+    detector.process(_r(0, 50, ac=True, chg=True, rem=35000, fcc=70000))
+
+    # +1% while charging is a normal increase
+    res_norm = detector.process(_r(1, 51, ac=True, chg=True, rem=35700, fcc=70000))
+    assert res_norm.anomaly is None
+    assert any(e.event_type == EventType.INCREASE.value for e in res_norm.events)
+
+    # +3% while charging (> 1% increase) must be flagged as an anomaly
+    res_chg_jump = detector.process(_r(2, 54, ac=True, chg=True, rem=35800, fcc=70000))
+    assert res_chg_jump.anomaly is not None
+    assert res_chg_jump.anomaly.classification == EventType.ABNORMAL_INCREASE.value
+    assert res_chg_jump.anomaly.capacity_evidence == CapacityEvidence.DID_NOT_MOVE.value
+    assert any(e.event_type == EventType.ABNORMAL_INCREASE.value for e in res_chg_jump.events)
+
+    # +4% while on battery (> 1% increase) is also an anomaly
+    res_bat_jump = detector.process(_r(3, 58, ac=False, chg=False, rem=40600, fcc=70000))
+    assert res_bat_jump.anomaly is not None
+    assert res_bat_jump.anomaly.classification == EventType.ABNORMAL_INCREASE.value
+    assert res_bat_jump.anomaly.capacity_evidence == CapacityEvidence.MOVED_WITH_PERCENT.value

@@ -77,6 +77,26 @@ def test_explain_anomaly_distinguishes_charging_decrease_vs_multi_point_drop() -
     assert exp3.trigger_rule == "Drop > 1% while charging (-3%)"
     assert "unavailable" in exp3.explanation_text.lower()
 
+    inc_jump = {
+        "id": 10,
+        "event_id": 28,
+        "prev_percent": 51,
+        "curr_percent": 55,
+        "drop_points": -4,
+        "classification": EventType.ABNORMAL_INCREASE.value,
+        "capacity_evidence": CapacityEvidence.DID_NOT_MOVE.value,
+        "charging": 1,
+        "ac_online": 1,
+        "elapsed_s": 1.0,
+        "after_gap": 0,
+        "prev_remaining_mwh": 35700,
+        "curr_remaining_mwh": 35750,
+    }
+    exp4 = explain_anomaly(inc_jump)
+    assert exp4.trigger_rule == "Increase > 1% while charging (+4%)"
+    assert "Anomaly #10 (Event #28)" in exp4.explanation_text
+    assert "jumped upward" in exp4.explanation_text
+
 
 def test_anomaly_explanations_widget_filters_and_preserves_selection(qtbot) -> None:
     widget = AnomalyExplanationsWidget()
