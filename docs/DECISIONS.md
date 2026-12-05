@@ -23,3 +23,9 @@
 - **Context**: Phase 0 probing confirmed that all required live and static battery interfaces work without administrator rights (`IsUserAnAdmin() == False`).
 - **Decision**: Propose the standard non-elevated `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` method (section 8.1 item 2) rather than an elevated Task Scheduler task, pending owner confirmation at the Phase 0 gate.
 - **Reversibility**: Easy (startup implementation is isolated in `app/services/`).
+
+## DEC-005: Flag Any Percentage Decrease While Actively Charging as an Anomaly
+- **Date**: 2026-12-05
+- **Context**: Owner requested that any percentage decrease while the laptop is in the charging state (`charging=True`) must be flagged as an anomaly, even for a 1 percentage point drop (`delta_pct == -1`). Previously, `>= 2` pt drops while charging triggered an anomaly, whereas `-1` pt drops while charging were classified as `normal_decrease`.
+- **Decision**: Keep the strict `>= 2` percentage point anomaly rule across all power states, and additionally classify any `-1` percentage point drop when `reading.charging is True` as an `abnormal_decrease` event with `classification="decrease_while_charging"` in `battery_anomalies` (and `anomaly_reason="decrease_while_charging"` in `context_json`/`detail_json`).
+- **Reversibility**: Easy (isolated to `BatteryEventDetector.process` in `app/anomaly_detection/detector.py`).

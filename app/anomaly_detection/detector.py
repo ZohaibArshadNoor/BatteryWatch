@@ -121,13 +121,26 @@ class BatteryEventDetector:
             "rate_mw": reading.rate_mw,
         }
 
-        # 1. Strict percentage change rules (no suppression, no time threshold, all power states).
-        if delta_pct <= -2:
+        # 1. Percentage change rules:
+        #    - Any drop >= 2 percentage points in any power state is an anomaly.
+        #    - Any decrease (even 1 point) while actively charging is also an anomaly.
+        is_charging_decrease = delta_pct < 0 and reading.charging is True
+        if delta_pct <= -2 or is_charging_decrease:
             drop_points = -delta_pct
             evidence = classify_capacity_evidence(prev, reading, drop_points)
+            classification = (
+                EventType.ABNORMAL_DECREASE.value
+                if drop_points >= 2
+                else "decrease_while_charging"
+            )
             anom_ctx = dict(base_context)
             anom_ctx["capacity_evidence"] = evidence
             anom_ctx["drop_points"] = drop_points
+            anom_ctx["anomaly_reason"] = (
+                "drop_ge_2_points_while_charging"
+                if (drop_points >= 2 and reading.charging is True)
+                else ("drop_ge_2_points" if drop_points >= 2 else "decrease_while_charging")
+            )
 
             ev = BatteryEvent(
                 ts_utc=reading.ts_utc,
@@ -149,7 +162,7 @@ class BatteryEventDetector:
                 prev_percent=prev.percent,
                 curr_percent=reading.percent,
                 drop_points=drop_points,
-                classification=EventType.ABNORMAL_DECREASE.value,
+                classification=classification,
                 capacity_evidence=evidence,
                 charging=reading.charging,
                 ac_online=reading.ac_online,

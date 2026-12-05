@@ -84,8 +84,23 @@ def test_anomaly_in_charging_and_ac_not_charging_states() -> None:
     detector.process(_r(0, 80, ac=True, chg=True))
     res_chg = detector.process(_r(1, 77, ac=True, chg=True))
     assert res_chg.anomaly is not None and res_chg.anomaly.charging is True
+    assert res_chg.anomaly.classification == EventType.ABNORMAL_DECREASE.value
 
-    res_ac_idle = detector.process(_r(2, 74, ac=True, chg=False))
+    # Even a 1-point decrease while actively charging must be flagged as an anomaly
+    res_chg_1pt = detector.process(_r(2, 76, ac=True, chg=True))
+    assert res_chg_1pt.anomaly is not None
+    assert res_chg_1pt.anomaly.charging is True
+    assert res_chg_1pt.anomaly.drop_points == 1
+    assert res_chg_1pt.anomaly.classification == "decrease_while_charging"
+    assert any(e.event_type == EventType.ABNORMAL_DECREASE.value for e in res_chg_1pt.events)
+
+    # A 1-point decrease on AC when NOT charging remains a normal decrease
+    res_ac_1pt = detector.process(_r(3, 75, ac=True, chg=False))
+    assert res_ac_1pt.anomaly is None
+    assert any(e.event_type == EventType.NORMAL_DECREASE.value for e in res_ac_1pt.events)
+
+    # A 2+ point drop on AC when NOT charging is still an anomaly
+    res_ac_idle = detector.process(_r(4, 73, ac=True, chg=False))
     assert res_ac_idle.anomaly is not None
     assert res_ac_idle.anomaly.ac_online is True
     assert res_ac_idle.anomaly.charging is False

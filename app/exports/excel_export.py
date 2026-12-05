@@ -343,7 +343,7 @@ def export_excel_workbook(
         hi_fill = PatternFill(start_color="FECACA", end_color="FECACA", fill_type="solid")
         ws_an.conditional_formatting.add(
             f"E2:E{len(anomalies) + 1}",
-            CellIsRule(operator="greaterThanOrEqual", formula=["2"], fill=hi_fill),
+            CellIsRule(operator="greaterThanOrEqual", formula=["1"], fill=hi_fill),
         )
 
     if on_progress:

@@ -10,6 +10,9 @@ if (-not (Test-Path $Python)) {
 
 Write-Host "Running full test suite before packaging..."
 & $Python -m pytest -q
+if ($LASTEXITCODE -ne 0) {
+    throw "Pytest failed with exit code $LASTEXITCODE"
+}
 
 Write-Host "Building BatteryWatch (--onedir --windowed) with PyInstaller..."
 & $Python -m PyInstaller `
@@ -29,6 +32,9 @@ Write-Host "Building BatteryWatch (--onedir --windowed) with PyInstaller..."
     --hidden-import sqlite3 `
     --hidden-import PySide6.QtNetwork `
     app/main.py
+if ($LASTEXITCODE -ne 0) {
+    throw "PyInstaller failed with exit code $LASTEXITCODE"
+}
 
 $ExePath = Join-Path $Root "dist\BatteryWatch\BatteryWatch.exe"
 if (-not (Test-Path $ExePath)) {

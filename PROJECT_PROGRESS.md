@@ -13,4 +13,5 @@
 | Phase 5 | Dashboard and charts | Done | `64bddd9` | PySide6 dark/light dashboard, live & 5 analysis PyQtGraph charts, Event History filters/sort |
 | Phase 6 | Notifications, tray, startup | Done | `2e5d69d`, `546502c`, `a6f7c3e` | Anomaly tray notifications, system tray controller, single-instance lock, HKCU Run startup & StartupApproved check, WM_ENDSESSION |
 | Phase 7 | Export (Excel and CSV) | Done | `217d650`, `8023f92`, `71e5620` | OpenPyXL 6-sheet workbook (write-only large telemetry, continuation sheets, charts, formatting), UTF-8 CSV bundle, background export dialog |
-| Phase 8 | Test hardening and packaging | Done | `f00e799`, pending commit | End-to-end integration tests (42/42 passing), pinned `requirements.txt`, PyInstaller `--onedir --windowed` EXE verified on live hardware, complete `README.md` |
+| Phase 8 | Test hardening and packaging | Done | `f00e799`, `06272e1` | End-to-end integration tests (42/42 passing), pinned `requirements.txt`, PyInstaller `--onedir --windowed` EXE verified on live hardware, complete `README.md` |
+| Post-8 | Charging decrease anomaly rule | Done | Pending commit | Any percentage decrease (including `-1` pt) while `charging=True` now flags as an anomaly (`decrease_while_charging`), rebuilt EXE & updated docs |

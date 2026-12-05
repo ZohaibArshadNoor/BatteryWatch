@@ -38,7 +38,7 @@ Verified by `scripts\probe_battery.py` (see `docs\HARDWARE_PROBE_REPORT.md` and 
 - `app\main.py`: `BatteryWatchController` and CLI (`--minimized`, `--autostart`, `--install-startup`, `--remove-startup`, `--data-dir`).
 
 ## 5. Key Rules & Invariants
-1. **Strict Anomaly Rule**: Any drop of `>= 2` percentage points between consecutive valid readings is an `abnormal_decrease` anomaly regardless of elapsed time, power state, or gaps (tagged `after_gap=True` when crossing a gap). Never suppress or merge repeated anomalies.
+1. **Strict Anomaly Rule**: Any drop of `>= 2` percentage points between consecutive valid readings is an `abnormal_decrease` anomaly regardless of elapsed time, power state, or gaps (tagged `after_gap=True` when crossing a gap). Additionally, any percentage decrease (even `1` point, classified as `decrease_while_charging`) while `charging=True` is flagged as an anomaly. Never suppress or merge repeated anomalies.
 2. **Data Honesty**: Missing values stay `NULL` in SQLite, display as `"Not available"` in UI, and export as empty/`"Not available"`. Never interpolate or fabricate readings for sleep/offline gaps.
 3. **Save-First Ordering**: Events and anomalies commit synchronously to SQLite before desktop notifications are dispatched.
 4. **Key Reference Docs**: `BatteryWatch_SPEC.md`, `PROJECT_PROGRESS.md`, `README.md`, `docs\ARCHITECTURE.md`, `docs\DECISIONS.md`, `docs\HARDWARE_PROBE_REPORT.md`, `docs\METRICS.md`.
