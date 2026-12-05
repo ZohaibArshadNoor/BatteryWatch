@@ -263,6 +263,9 @@ class MainWindow(QtWidgets.QMainWindow):
             discharging_sessions=payload.get("discharging_sessions", []),
             gaps=payload.get("gaps", []),
             logs=payload.get("logs", []),
+            all_events=payload.get("all_events"),
+            all_anomalies=payload.get("all_anomalies"),
+            all_gaps=payload.get("all_gaps"),
         )
 
     def update_dashboard(
@@ -277,15 +280,19 @@ class MainWindow(QtWidgets.QMainWindow):
         discharging_sessions: list[dict[str, Any]],
         gaps: list[dict[str, Any]] | None = None,
         logs: list[dict[str, Any]] | None = None,
+        all_events: list[dict[str, Any]] | None = None,
+        all_anomalies: list[dict[str, Any]] | None = None,
+        all_gaps: list[dict[str, Any]] | None = None,
     ) -> None:
         self._update_status_area(latest_sample, monitoring_state)
         self._update_summary_cards(summary)
         self.live_chart.update_data(samples, events, charging_sessions, discharging_sessions)
         self.analysis_charts.update_data(samples, anomalies, charging_sessions, discharging_sessions)
-        self.event_history.set_events(events)
-        self.anomaly_explanations.set_anomalies(anomalies)
-        if gaps is not None:
-            self._update_gaps_table(gaps)
+        self.event_history.set_events(all_events if all_events is not None else events)
+        self.anomaly_explanations.set_anomalies(all_anomalies if all_anomalies is not None else anomalies)
+        display_gaps = all_gaps if all_gaps is not None else gaps
+        if display_gaps is not None:
+            self._update_gaps_table(display_gaps)
         if logs is not None:
             self._update_logs_table(logs)
 

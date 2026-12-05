@@ -85,6 +85,11 @@ class BatteryEventDetector:
     def reset(self) -> None:
         self._prev_valid = None
 
+    def seed_previous(self, reading: BatteryReading) -> None:
+        """Seed the detector with the last valid reading from before a restart."""
+        if reading.is_valid_percent:
+            self._prev_valid = reading
+
     def process(
         self,
         reading: BatteryReading,

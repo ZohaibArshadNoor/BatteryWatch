@@ -16,4 +16,5 @@
 | Phase 8 | Test hardening and packaging | Done | `f00e799`, `06272e1` | End-to-end integration tests (42/42 passing), pinned `requirements.txt`, PyInstaller `--onedir --windowed` EXE verified on live hardware, complete `README.md` |
 | Post-8 | Charging decrease anomaly rule | Done | `9b3da4c`, `4012c87` | Any percentage decrease (including `-1` pt) while `charging=True` now flags as an anomaly (`decrease_while_charging`), `build_exe.ps1` staged in `%TEMP%` |
 | Post-8 | Anomaly Explanations section | Done | `da134ac` | Pure `explain_anomaly()` formatter, dedicated `Anomaly Explanations` master-detail tab with Anomaly ID + rule/capacity/gap narrative, Excel `Explanation` column |
-| Post-8 | Increase > 1% anomaly rule | Done | Pending commit | Any increase `>= 2` percentage points (`> 1%`) now flags as `abnormal_increase` anomaly across detector, UI, charts, notifications, and exports |
+| Post-8 | Increase > 1% anomaly rule | Done | `678b5f2` | Any increase `>= 2` percentage points (`> 1%`) now flags as `abnormal_increase` anomaly across detector, UI, charts, notifications, and exports |
+| Post-8 | Restart history persistence | Done | Pending commit | Event History, Anomaly Explanations, and Gaps & Logs always show full persisted history across restarts; detector seeds last valid sample on startup |

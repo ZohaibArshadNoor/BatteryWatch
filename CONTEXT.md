@@ -35,7 +35,7 @@ Verified by `scripts\probe_battery.py` (see `docs\HARDWARE_PROBE_REPORT.md` and 
 - `app\services\`: `TrayController` + `WindowsNativeEventFilter` (`tray.py`), Win32 mutex + local socket `SingleInstanceGuard` (`single_instance.py`), and non-elevated `HKCU\...\Run` + `StartupApproved` `WindowsStartupManager` (`startup.py`).
 - `app\exports\`: OpenPyXL 6-sheet workbook with write-only large-data and continuation-sheet support (`excel_export.py`), UTF-8 CSV bundle (`csv_export.py`), and background export `QThread` (`worker.py`).
 - `app\utils\logging_setup.py`: Rotating file logger (`logs\batterywatch.log`), SQLite `application_logs` sink, and `sys.excepthook` / `threading.excepthook`.
-- `app\main.py`: `BatteryWatchController` and CLI (`--minimized`, `--autostart`, `--install-startup`, `--remove-startup`, `--data-dir`).
+- `app\main.py`: `BatteryWatchController` (seeds detector from last valid sample on restart, queries full persisted history for Event History / Anomaly Explanations / Gaps tabs while keeping live charts range-scoped) and CLI (`--minimized`, `--autostart`, `--install-startup`, `--remove-startup`, `--data-dir`).
 
 ## 5. Key Rules & Invariants
 1. **Strict Anomaly Rule**: Any drop of `>= 2` percentage points or any increase of `>= 2` percentage points (`> 1%`, `abnormal_increase`) between consecutive valid readings is flagged as an anomaly regardless of elapsed time, power state, or gaps (tagged `after_gap=True` when crossing a gap). Additionally, any percentage decrease (even `1` point, classified as `decrease_while_charging`) while `charging=True` is flagged as an anomaly. Never suppress or merge repeated anomalies.

@@ -69,6 +69,17 @@ class BatteryQueryRepository:
     def get_latest_sample(self) -> dict[str, Any] | None:
         return self._fetchone("SELECT * FROM battery_samples ORDER BY id DESC LIMIT 1")
 
+    def get_latest_valid_sample(self) -> dict[str, Any] | None:
+        return self._fetchone(
+            "SELECT * FROM battery_samples WHERE percent IS NOT NULL ORDER BY id DESC LIMIT 1"
+        )
+
+    def get_previous_closed_session(self, current_session_id: int) -> dict[str, Any] | None:
+        return self._fetchone(
+            "SELECT * FROM monitoring_sessions WHERE id < ? ORDER BY id DESC LIMIT 1",
+            (int(current_session_id),),
+        )
+
     def get_events(
         self,
         start_utc: str | None = None,

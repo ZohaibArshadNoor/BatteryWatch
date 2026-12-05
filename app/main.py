@@ -21,7 +21,7 @@ from app.battery.interface import BatteryReader
 from app.battery.powercfg_importer import PowerCfgImporter
 from app.battery.windows_reader import WindowsBatteryReader
 from app.config.settings import AppConfig
-from app.core.enums import APP_NAME, APP_VERSION, EventType, MonitoringState, SessionEndReason
+from app.core.enums import APP_NAME, APP_VERSION, EventType, GapCause, MonitoringState, SessionEndReason
 from app.core.models import BatteryAnomaly, BatteryEvent, BatteryReading, MonitoringGap, utc_now_iso
 from app.database.queries import BatteryQueryRepository
 from app.database.writer import DatabaseWriter
@@ -34,6 +34,37 @@ from app.services.tray import TrayController, WindowsNativeEventFilter
 from app.ui.export_dialog import ExportDialog
 from app.ui.main_window import MainWindow
 from app.utils.logging_setup import configure_logging, install_global_exception_hooks
+
+
+def _parse_iso_utc(ts_utc: str) -> datetime:
+    iso = ts_utc[:-1] + "+00:00" if ts_utc.endswith("Z") else ts_utc
+    return datetime.fromisoformat(iso)
+
+
+def _sample_row_to_reading(row: dict[str, Any]) -> BatteryReading:
+    """Reconstruct a BatteryReading from a persisted battery_samples row for cross-restart continuity."""
+    def _opt_bool(val: Any) -> bool | None:
+        return None if val is None else bool(val)
+
+    return BatteryReading(
+        ts_utc=str(row["ts_utc"]),
+        tz_offset_min=int(row["tz_offset_min"]),
+        # Reset mono_ms to 0 so elapsed_s across reboots falls back to wall-clock UTC difference.
+        mono_ms=0,
+        percent=row.get("percent"),
+        percent_source=row.get("percent_source"),
+        ac_online=_opt_bool(row.get("ac_online")),
+        charging=_opt_bool(row.get("charging")),
+        discharging=_opt_bool(row.get("discharging")),
+        remaining_mwh=row.get("remaining_mwh"),
+        full_charge_mwh=row.get("full_charge_mwh"),
+        design_mwh=row.get("design_mwh"),
+        derived_percent=row.get("derived_percent"),
+        voltage_mv=row.get("voltage_mv"),
+        rate_mw=row.get("rate_mw"),
+        current_ma_derived=row.get("current_ma_derived"),
+        est_runtime_sec=row.get("est_runtime_sec"),
+    )
 
 
 class BatteryWatchController(QtCore.QObject):
@@ -92,6 +123,8 @@ class BatteryWatchController(QtCore.QObject):
 
         self._session_id: int | None = None
         self._last_reading: BatteryReading | None = None
+        self._pending_startup_after_gap: bool = False
+        self._startup_gap_s: float | None = None
         self._pipeline_lock = threading.Lock()
         self._shutting_down = False
         self._prev_excepthooks: tuple[Any, Any] | None = None
@@ -131,6 +164,38 @@ class BatteryWatchController(QtCore.QObject):
                 "Previous session did not exit cleanly; recorded crash gap of %.1fs",
                 crash_gap.duration_s,
             )
+
+        # Seed detector from last valid sample before restart so Event History & cross-restart drops persist
+        prev_sample = self.repo.get_latest_valid_sample()
+        if prev_sample is not None:
+            self.detector.seed_previous(_sample_row_to_reading(prev_sample))
+            self._pending_startup_after_gap = True
+            now_utc, _ = utc_now_iso()
+            try:
+                gap_s = round(
+                    max(0.0, (_parse_iso_utc(now_utc) - _parse_iso_utc(str(prev_sample["ts_utc"]))).total_seconds()),
+                    3,
+                )
+            except Exception:
+                gap_s = None
+            self._startup_gap_s = gap_s
+            if crash_gap is None and gap_s is not None and gap_s > self.config.gap_threshold_s:
+                prev_sess = self.repo.get_previous_closed_session(self._session_id)
+                prev_reason = str(prev_sess.get("end_reason") or "") if prev_sess else ""
+                gap_cause = (
+                    GapCause.SHUTDOWN.value
+                    if prev_reason == SessionEndReason.SHUTDOWN.value
+                    else GapCause.UNKNOWN.value
+                )
+                self.writer.write_gap(
+                    self._session_id,
+                    MonitoringGap(
+                        gap_start_utc=str(prev_sample["ts_utc"]),
+                        gap_end_utc=now_utc,
+                        duration_s=gap_s,
+                        cause=gap_cause,
+                    ),
+                )
 
         # Settings & Startup registration
         setting_autostart = self.repo.get_setting("autostart_enabled", "1") == "1"
@@ -284,11 +349,18 @@ class BatteryWatchController(QtCore.QObject):
                 return
             sid = self._session_id
             self._last_reading = reading
+            effective_after_gap = after_gap
             gap_dur = gap.duration_s if gap is not None else None
-            det = self.detector.process(reading, after_gap=after_gap, gap_duration_s=gap_dur)
+            if self._pending_startup_after_gap and reading.is_valid_percent:
+                effective_after_gap = True
+                if gap_dur is None:
+                    gap_dur = self._startup_gap_s
+                self._pending_startup_after_gap = False
+                self._startup_gap_s = None
+            det = self.detector.process(reading, after_gap=effective_after_gap, gap_duration_s=gap_dur)
 
             # Persist charging/discharging session transitions
-            closed, opened = self.session_tracker.process(reading, after_gap=after_gap)
+            closed, opened = self.session_tracker.process(reading, after_gap=effective_after_gap)
             if closed is not None:
                 self._persist_closed_power_session(closed)
             if opened is not None:
@@ -345,6 +417,9 @@ class BatteryWatchController(QtCore.QObject):
         charging = self.repo.get_charging_sessions(start_utc=start_utc)
         discharging = self.repo.get_discharging_sessions(start_utc=start_utc)
         gaps = self.repo.get_gaps(start_utc=start_utc)
+        all_events = self.repo.get_events() if start_utc is not None else events
+        all_anomalies = self.repo.get_anomalies() if start_utc is not None else anomalies
+        all_gaps = self.repo.get_gaps() if start_utc is not None else gaps
         sessions = self.repo.get_sessions() if start_utc is None else None
         latest = self.repo.get_latest_sample()
         logs = self.repo.get_logs(limit=100)
@@ -367,6 +442,9 @@ class BatteryWatchController(QtCore.QObject):
             "charging_sessions": charging,
             "discharging_sessions": discharging,
             "gaps": gaps,
+            "all_events": all_events,
+            "all_anomalies": all_anomalies,
+            "all_gaps": all_gaps,
             "logs": logs,
         }
 

@@ -114,6 +114,7 @@ class EventHistoryWidget(QtWidgets.QWidget):
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSortingEnabled(True)
+        self.table.horizontalHeader().setSortIndicator(0, QtCore.Qt.SortOrder.DescendingOrder)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         layout.addWidget(self.table, 1)
@@ -159,6 +160,14 @@ class EventHistoryWidget(QtWidgets.QWidget):
                     continue
             filtered.append(ev)
 
+        selected_event_id: Any = None
+        selected_rows = self.table.selectionModel().selectedRows()
+        if selected_rows:
+            sel_item = self.table.item(selected_rows[0].row(), 0)
+            if sel_item is not None:
+                selected_event_id = sel_item.data(QtCore.Qt.ItemDataRole.UserRole)
+
+        self.table.blockSignals(True)
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(filtered))
 
@@ -232,4 +241,11 @@ class EventHistoryWidget(QtWidgets.QWidget):
                 self.table.setItem(row_idx, col_idx, item)
 
         self.table.setSortingEnabled(True)
+        if selected_event_id is not None:
+            for r in range(self.table.rowCount()):
+                it = self.table.item(r, 0)
+                if it is not None and it.data(QtCore.Qt.ItemDataRole.UserRole) == selected_event_id:
+                    self.table.selectRow(r)
+                    break
+        self.table.blockSignals(False)
         self.count_label.setText(f"{len(filtered)} / {len(self._events)} events")
