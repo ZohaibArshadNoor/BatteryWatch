@@ -10,6 +10,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from app.analytics.summary import DashboardSummary, compute_battery_health_pct
 from app.charts.widgets import AnalysisChartsWidget, LiveBatteryChart
 from app.core.enums import APP_NAME, APP_VERSION, MonitoringState, NOT_AVAILABLE_TEXT
+from app.ui.anomaly_explanations import AnomalyExplanationsWidget
 from app.ui.event_history import EventHistoryWidget
 from app.ui.themes import build_stylesheet
 
@@ -152,7 +153,7 @@ class MainWindow(QtWidgets.QMainWindow):
             ("duration", "Monitoring Duration"),
             ("decreases", "Total Decreases"),
             ("increases", "Total Increases"),
-            ("anomalies", "Anomalies (-2%+)"),
+            ("anomalies", "Anomalies"),
             ("fastest", "Fastest Drop"),
             ("avg_rate", "Avg Discharge Rate"),
             ("chg_sessions", "Charging Sessions"),
@@ -178,6 +179,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # Tab 3: Event History
         self.event_history = EventHistoryWidget()
         self.tabs.addTab(self.event_history, "Event History")
+
+        # Tab 4: Anomaly Explanations
+        self.anomaly_explanations = AnomalyExplanationsWidget()
+        self.tabs.addTab(self.anomaly_explanations, "Anomaly Explanations")
 
         # Tab 4: Gaps & Diagnostics
         diag_tab = QtWidgets.QWidget()
@@ -278,6 +283,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.live_chart.update_data(samples, events, charging_sessions, discharging_sessions)
         self.analysis_charts.update_data(samples, anomalies, charging_sessions, discharging_sessions)
         self.event_history.set_events(events)
+        self.anomaly_explanations.set_anomalies(anomalies)
         if gaps is not None:
             self._update_gaps_table(gaps)
         if logs is not None:

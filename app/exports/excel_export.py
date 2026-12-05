@@ -14,6 +14,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.analytics.summary import compute_dashboard_summary
+from app.anomaly_detection.explanation import explain_anomaly
 from app.core.enums import NOT_AVAILABLE_TEXT
 from app.database.queries import BatteryQueryRepository
 
@@ -310,8 +311,9 @@ def export_excel_workbook(
         "Curr Full Charge (mWh)",
         "Voltage (mV)",
         "Rate (mW)",
+        "Explanation",
     ]
-    an_widths = [12, 24, 14, 14, 16, 20, 26, 15, 14, 14, 12, 20, 20, 22, 22, 14, 14]
+    an_widths = [12, 24, 14, 14, 16, 20, 26, 15, 14, 14, 12, 20, 20, 22, 22, 14, 14, 70]
     for col_idx, width in enumerate(an_widths, start=1):
         ws_an.column_dimensions[get_column_letter(col_idx)].width = width
     ws_an.freeze_panes = "A2"
@@ -336,6 +338,7 @@ def export_excel_workbook(
             _val_or_empty(a.get("curr_full_charge_mwh")),
             _val_or_empty(a.get("voltage_mv")),
             _val_or_empty(a.get("rate_mw")),
+            explain_anomaly(a).explanation_text,
         ])
     if not use_write_only:
         _style_standard_sheet(ws_an, an_widths, len(anomalies) + 1)

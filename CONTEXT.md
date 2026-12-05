@@ -27,10 +27,10 @@ Verified by `scripts\probe_battery.py` (see `docs\HARDWARE_PROBE_REPORT.md` and 
 - `app\battery\`: `BatteryReader` ABC (`interface.py`), `WindowsBatteryReader` (`windows_reader.py`), `PowerCfgImporter` (`powercfg_importer.py`), and test-only `FakeBatteryReader` (`fake_reader.py`).
 - `app\monitoring\`: 1-second monotonic scheduler, startup retry with exponential backoff, >3s gap detection (`monitor.py`), and Win32 `WM_POWERBROADCAST` / `WM_ENDSESSION` message classifier (`power_events.py`).
 - `app\database\`: Schema migrations (`migrations.py`), WAL connection & `PRAGMA integrity_check` + quarantine/backup recovery (`connection.py`), dedicated single-writer thread (`writer.py`), and read-only query repository (`queries.py`).
-- `app\anomaly_detection\`: Pure-logic `BatteryEventDetector` (`detector.py`) and `PowerSessionTracker` (`session_tracker.py`). Zero GUI, SQLite, or Windows dependencies.
+- `app\anomaly_detection\`: Pure-logic `BatteryEventDetector` (`detector.py`), `PowerSessionTracker` (`session_tracker.py`), and `explain_anomaly` (`explanation.py`). Zero GUI, SQLite, or Windows dependencies.
 - `app\analytics\summary.py`: `compute_dashboard_summary` and `compute_battery_health_pct` with strict `None` propagation.
 - `app\charts\widgets.py`: PyQtGraph `LiveBatteryChart` (with display-only `downsample_xy` and charging/discharging bands) and 5-panel `AnalysisChartsWidget`.
-- `app\ui\`: `MainWindow` (`main_window.py`), `EventHistoryWidget` (`event_history.py`), `ExportDialog` (`export_dialog.py`), `status_panel.py`, `summary_cards.py`, and dark/light `themes.py`.
+- `app\ui\`: `MainWindow` (`main_window.py`), `EventHistoryWidget` (`event_history.py`), `AnomalyExplanationsWidget` (`anomaly_explanations.py`), `ExportDialog` (`export_dialog.py`), `status_panel.py`, `summary_cards.py`, and dark/light `themes.py`.
 - `app\notifications\notifier.py`: `AnomalyNotifier` formatting and logging tray notifications (always called after DB persistence).
 - `app\services\`: `TrayController` + `WindowsNativeEventFilter` (`tray.py`), Win32 mutex + local socket `SingleInstanceGuard` (`single_instance.py`), and non-elevated `HKCU\...\Run` + `StartupApproved` `WindowsStartupManager` (`startup.py`).
 - `app\exports\`: OpenPyXL 6-sheet workbook with write-only large-data and continuation-sheet support (`excel_export.py`), UTF-8 CSV bundle (`csv_export.py`), and background export `QThread` (`worker.py`).
