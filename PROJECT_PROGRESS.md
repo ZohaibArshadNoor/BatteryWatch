@@ -1,6 +1,6 @@
 # Project Progress
 
-## Current Phase: Phase 8 — Test hardening, application wiring, and packaging
+## Current Phase: Complete (All Phases 0–8 Done)
 
 | Phase | Module / Scope | Status | Commit | Notes |
 | --- | --- | --- | --- | --- |
@@ -11,6 +11,6 @@
 | Phase 3 | Event and anomaly detection | Done | `68290ec`, `732de8a` | Pure event/anomaly detector, session tracker, analytics summary |
 | Phase 4 | Logging | Done | `616c411` | Rotating file logger, SQLite `application_logs` sink, global exception hooks |
 | Phase 5 | Dashboard and charts | Done | `64bddd9` | PySide6 dark/light dashboard, live & 5 analysis PyQtGraph charts, Event History filters/sort |
-| Phase 6 | Notifications, tray, startup | Done | `2e5d69d`, `546502c` | Anomaly tray notifications, system tray controller, single-instance guard, HKCU Run startup & StartupApproved check, WM_ENDSESSION |
-| Phase 7 | Export (Excel and CSV) | Done | Pending commit | OpenPyXL 6-sheet workbook (write-only large telemetry, continuation sheets, charts, formatting) + UTF-8 CSV bundle + worker dialog |
-| Phase 8 | Test hardening and packaging | In Progress | - | Full `app/main.py` wiring, autostart/CLI tests, `requirements.txt`, PyInstaller `--onedir --windowed` build, `README.md` |
+| Phase 6 | Notifications, tray, startup | Done | `2e5d69d`, `546502c`, `a6f7c3e` | Anomaly tray notifications, system tray controller, single-instance lock, HKCU Run startup & StartupApproved check, WM_ENDSESSION |
+| Phase 7 | Export (Excel and CSV) | Done | `217d650`, `8023f92`, `71e5620` | OpenPyXL 6-sheet workbook (write-only large telemetry, continuation sheets, charts, formatting), UTF-8 CSV bundle, background export dialog |
+| Phase 8 | Test hardening and packaging | Done | `f00e799`, pending commit | End-to-end integration tests (42/42 passing), pinned `requirements.txt`, PyInstaller `--onedir --windowed` EXE verified on live hardware, complete `README.md` |
